@@ -30,7 +30,7 @@ Nato attorno all'hub di \*\*Bari-Karol Wojtyła (LIBD)\*\* ed esteso alle princi
 
 
 
-> \*Suggerimento: salva due screenshot nella cartella `docs/` con questi nomi per mostrarli automaticamente qui.\*
+> \*Salva due screenshot nella cartella `docs/` con questi nomi per mostrarli automaticamente qui.\*
 
 
 
@@ -123,68 +123,4 @@ libd-flight-ops-efb/
 │   └── main.js         # Entry point e gestione eventi DOM
 
 └── README.md
-
-```
-
-
-
-\---
-
-
-
-\## 💻 Avvio in Locale
-
-
-
-Poiché il progetto utilizza moduli JavaScript nativi (`<script type="module">`), i browser bloccano il caricamento tramite protocollo `file://` per policy CORS. Per eseguirlo in locale è sufficiente un qualsiasi server HTTP statico:
-
-
-
-```bash
-
-\# 1. Clona il repository
-
-git clone \[https://github.com/LuccheseAntonio/libd-flight-ops-efb.git](https://github.com/LuccheseAntonio/libd-flight-ops-efb.git)
-
-cd libd-flight-ops-efb
-
-
-
-\# 2. Avvia un server locale (es. con Python)
-
-python -m http.server 8080
-
-```
-
-
-
-Apri quindi `http://localhost:8080` nel browser (oppure usa l'estensione \*\*Live Server\*\* su VS Code).
-
-
-
-\---
-
-
-
-\## 🛠️ Personalizzazione Rotte e Flotta
-
-
-
-Per aggiungere nuovi aeroporti, livree o tratte personalizzate:
-
-1\. Modifica `routes.js` (per traffico di linea/cargo) o `ga\_routes.js` (per aviazione generale/business jet).
-
-2\. Imposta `customScenery: true` sugli aeroporti per cui possiedi uno scenario aggiuntivo: il motore di dispatch assegnerà automaticamente peso triplo (`3x`) a quelle destinazioni.
-
-
-
-\---
-
-
-
-\## 📄 Licenza
-
-
-
-Progetto sviluppato a scopo hobbistico e didattico per la simulazione di volo su \*\*Microsoft Flight Simulator 2020\*\*. Tutti i marchi delle compagnie aeree e dei produttori di add-on citati appartengono ai rispettivi proprietari.
 
