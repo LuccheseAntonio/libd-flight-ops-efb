@@ -1,0 +1,825 @@
+<!DOCTYPE html>
+<html lang="it" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>LIBD Flight Ops & Career Dispatch | MSFS 2020 EFB</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    body { background-color: #080d17; color: #e2e8f0; }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #080d17; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
+    ::-webkit-scrollbar-thumb:hover { background: #334155; }
+  </style>
+</head>
+<body class="min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+
+  <!-- TOAST NOTIFICATIONS -->
+  <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- MODAL MODIFICA RIGA LOGBOOK -->
+  <div id="edit-log-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-xs font-mono uppercase tracking-wider text-amber-400 font-bold">Modifica Voce Logbook</h3>
+          <p id="edit-modal-subtitle" class="text-xs font-mono text-slate-400 mt-0.5">Volo ---</p>
+        </div>
+        <button id="btn-close-edit-modal" type="button" class="text-slate-400 hover:text-white font-mono text-sm px-2 py-1">✕</button>
+      </div>
+
+      <form id="edit-log-form" class="p-5 space-y-3.5">
+        <input type="hidden" id="edit-log-id" />
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="edit-landing-fpm" class="block text-[11px] font-mono text-slate-300 mb-1">Landing Rate (fpm)</label>
+            <input id="edit-landing-fpm" type="number" required
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-white focus:outline-none focus:border-cyan-500" />
+          </div>
+          <div>
+            <label for="edit-fuel-rem" class="block text-[11px] font-mono text-slate-300 mb-1">Carburante Residuo (kg)</label>
+            <input id="edit-fuel-rem" type="number" required min="0"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-white focus:outline-none focus:border-cyan-500" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="edit-actual-min" class="block text-[11px] font-mono text-slate-300 mb-1">Durata Effettiva (min)</label>
+            <input id="edit-actual-min" type="number" required min="1"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-white focus:outline-none focus:border-cyan-500" />
+          </div>
+          <div>
+            <label for="edit-grade" class="block text-[11px] font-mono text-slate-300 mb-1">Voto</label>
+            <select id="edit-grade"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-white focus:outline-none focus:border-cyan-500">
+              <option value="S">S</option>
+              <option value="A">A</option>
+              <option value="B">B</option>
+              <option value="C">C</option>
+              <option value="D">D</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="edit-xp" class="block text-[11px] font-mono text-slate-300 mb-1">XP Guadagnati</label>
+            <input id="edit-xp" type="number" required min="0"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-cyan-300 focus:outline-none focus:border-cyan-500" />
+          </div>
+          <div>
+            <label for="edit-pay" class="block text-[11px] font-mono text-slate-300 mb-1">Compenso (€)</label>
+            <input id="edit-pay" type="number" required min="0"
+              class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-emerald-300 focus:outline-none focus:border-cyan-500" />
+          </div>
+        </div>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-800">
+          <button type="button" id="btn-cancel-edit-modal"
+            class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300">
+            Annulla
+          </button>
+          <button type="submit"
+            class="px-4 py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs font-mono uppercase">
+            Salva Modifiche
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- TOP TELEMETRY & CLOCKS BAR -->
+  <header class="sticky top-0 z-30 border-b border-slate-800 bg-slate-950/95 backdrop-blur-md">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+      
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-9 h-9 rounded-lg bg-amber-500/10 border border-amber-500/40 flex items-center justify-center text-amber-400 font-mono font-bold text-sm">
+          LIBD
+        </div>
+        <div>
+          <div class="flex items-center gap-2">
+            <h1 class="text-sm sm:text-base font-bold tracking-wider text-slate-100 uppercase">
+              LIBD Flight Ops &amp; Career Dispatch
+            </h1>
+            <span class="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
+              EFB v3.4
+            </span>
+          </div>
+          <p class="text-xs text-slate-400 font-mono">Bari-Palese Dispatch Office • SimBrief, METAR &amp; Operativi Reali</p>
+        </div>
+      </div>
+
+      <!-- Live Clocks & Backup -->
+      <div class="flex flex-wrap items-center gap-3 sm:gap-5">
+        <div class="px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-800 text-right">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-slate-400">PC Local Time</div>
+          <div id="clock-local" class="font-mono text-sm sm:text-base font-semibold text-slate-200">--:--:--</div>
+        </div>
+
+        <div class="px-3 py-1.5 rounded-lg bg-slate-900 border border-cyan-500/30 text-right">
+          <div class="text-[10px] font-mono uppercase tracking-wider text-cyan-400">UTC / Zulu Live</div>
+          <div id="clock-utc" class="font-mono text-sm sm:text-base font-bold text-cyan-300">--:--:-- Z</div>
+        </div>
+
+        <!-- JSON Backup / Restore -->
+        <div class="flex items-center gap-2 border-l border-slate-800 pl-3">
+          <button id="btn-export-json" title="Esporta salvataggio carriera in JSON"
+            class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-amber-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+            </svg>
+            <span>Backup</span>
+          </button>
+          <label title="Importa salvataggio carriera da JSON"
+            class="cursor-pointer px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-200 transition flex items-center gap-1.5">
+            <svg class="w-3.5 h-3.5 text-cyan-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12"/>
+            </svg>
+            <span>Ripristina</span>
+            <input id="input-import-json" type="file" accept=".json" class="hidden" />
+          </label>
+        </div>
+      </div>
+
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-5 space-y-5">
+
+    <!-- PILOT CAREER & LOCATION TELEMETRY STRIP -->
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      
+      <!-- Posizione Attuale -->
+      <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Posizione</span>
+          <div class="flex items-center gap-2">
+            <button id="btn-change-location" type="button" title="Correggi manualmente l'aeroporto attuale"
+              class="text-[10px] font-mono text-cyan-400 hover:text-cyan-300 underline underline-offset-2">
+              Cambia ICAO
+            </button>
+            <button id="btn-reset-hub" type="button" title="Teletrasporto istantaneo a Bari (LIBD) senza volare"
+              class="text-[10px] font-mono text-amber-400 hover:text-amber-300 underline underline-offset-2">
+              Deadhead LIBD
+            </button>
+          </div>
+        </div>
+        <div class="mt-1.5 flex items-baseline gap-2">
+          <span id="stat-location-icao" class="font-mono text-2xl font-bold text-white">LIBD</span>
+          <span id="stat-location-badge" class="px-1.5 py-0.5 text-[10px] font-mono rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+            [CUSTOM SCENERY]
+          </span>
+        </div>
+        <div id="stat-location-name" class="text-xs text-slate-400 truncate mt-0.5">Bari Karol Wojtyła (SimPixel)</div>
+        <select id="select-change-location"
+          class="hidden mt-2 w-full px-2 py-1 rounded bg-slate-950 border border-cyan-500/50 text-[11px] font-mono text-slate-200 focus:outline-none">
+        </select>
+      </div>
+
+      <!-- Grado & XP -->
+      <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between">
+        <div class="flex items-center justify-between">
+          <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Grado Carriera</span>
+          <span id="stat-rank-xp" class="text-[11px] font-mono text-cyan-400">0 / 1000 XP</span>
+        </div>
+        <div id="stat-rank-title" class="mt-1 text-lg font-bold text-amber-400 truncate">Second Officer</div>
+        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2">
+          <div id="stat-rank-bar" class="h-full bg-gradient-to-r from-amber-500 to-cyan-400 transition-all duration-500" style="width: 0%"></div>
+        </div>
+      </div>
+
+      <!-- Ore di Volo & Tratte -->
+      <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between">
+        <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Ore di Volo Totali</span>
+        <div class="mt-1 flex items-baseline gap-2">
+          <span id="stat-hours" class="font-mono text-2xl font-bold text-slate-100">0.0 h</span>
+          <span id="stat-flights" class="text-xs font-mono text-slate-400">(0 voli)</span>
+        </div>
+        <div class="text-xs text-slate-400 mt-0.5">Logbook sincronizzato in locale</div>
+      </div>
+
+      <!-- Saldo Virtuale -->
+      <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between">
+        <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Saldo Compagnia / Pilota</span>
+        <div id="stat-balance" class="mt-1 font-mono text-2xl font-bold text-emerald-400">€ 2.500</div>
+        <div class="text-xs text-slate-400 mt-0.5">Compensi netti da voli completati</div>
+      </div>
+
+    </section>
+
+    <!-- MAIN DISPATCH & DEBRIEF GRID -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
+
+      <!-- LEFT COLUMN: ACTIVE FLIGHT DISPATCH (7 COLS) -->
+      <section class="lg:col-span-7 space-y-4">
+        
+        <!-- Dispatch Filter & Generator Toolbar -->
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+              <h2 class="text-xs font-mono uppercase tracking-wider text-slate-300 font-semibold">
+                Generatore Piano di Volo Operativo
+              </h2>
+            </div>
+            <span id="auto-mode-indicator" class="text-[11px] font-mono text-amber-400 bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded">
+              Operativo Reale: rilevamento...
+            </span>
+          </div>
+
+          <div class="grid grid-cols-2 sm:grid-cols-12 gap-2">
+            <!-- Mode Selector -->
+            <div class="col-span-1 sm:col-span-2">
+              <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Tipologia</label>
+              <select id="select-mode" class="w-full px-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-medium text-slate-200 focus:outline-none focus:border-cyan-500">
+                <option value="AUTO">Auto</option>
+                <option value="PAX">Solo Pax</option>
+                <option value="CARGO">Solo Cargo</option>
+                <option value="GA">Solo GA / Executive</option>
+              </select>
+            </div>
+
+            <!-- Destination Filter -->
+            <div class="col-span-1 sm:col-span-3">
+              <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Destinazione</label>
+              <select id="select-dest" class="w-full px-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-medium text-slate-200 focus:outline-none focus:border-cyan-500">
+                <option value="ALL">Tutte (Auto)</option>
+              </select>
+            </div>
+
+            <!-- Fleet Filter -->
+            <div class="col-span-1 sm:col-span-3">
+              <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Aeromobile</label>
+              <select id="select-fleet" class="w-full px-2 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-medium text-slate-200 focus:outline-none focus:border-cyan-500">
+                <option value="ALL">Tutta la Flotta</option>
+              </select>
+            </div>
+
+            <!-- Schedule Mode Selector -->
+            <div class="col-span-1 sm:col-span-2">
+              <label class="block text-[10px] font-mono uppercase text-slate-400 mb-1">Orario</label>
+              <select id="select-schedule-mode" title="Scegli tra gli orari schedulati reali o partenza immediata (+35 min)"
+                class="w-full px-1.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs font-medium text-cyan-300 focus:outline-none focus:border-cyan-500">
+                <option value="REAL">Reale</option>
+                <option value="NOW">+35m Ora</option>
+              </select>
+            </div>
+
+            <!-- Generate Button -->
+            <div class="col-span-2 sm:col-span-2 flex items-end">
+              <button id="btn-generate-flight"
+                class="w-full py-2 px-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-1 shadow-lg shadow-amber-500/10">
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+                </svg>
+                <span>Dispatch</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Manual Route Picker + Realism MEL -->
+          <div class="pt-1.5 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-12 gap-2 items-center">
+            <div class="sm:col-span-9 flex items-center gap-2">
+              <label for="select-manual-route" class="text-[11px] font-mono text-slate-400 whitespace-nowrap">
+                Tratta:
+              </label>
+              <select id="select-manual-route" class="w-full px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300 focus:outline-none focus:border-cyan-500">
+              </select>
+            </div>
+            <div class="sm:col-span-3 flex items-center gap-1.5">
+              <label for="select-realism" class="text-[10px] font-mono text-slate-400 whitespace-nowrap">Ops:</label>
+              <select id="select-realism" title="Attiva imprevisti MEL casuali (APU Inop, Pack Inop, Pista bagnata)"
+                class="w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-800 text-xs font-mono text-slate-300 focus:outline-none focus:border-amber-500">
+                <option value="STD">Standard</option>
+                <option value="MEL">MEL (25%)</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <!-- Fallback Warning Banner -->
+        <div id="disp-fallback-banner" class="hidden p-3 rounded-xl bg-amber-500/10 border border-amber-500/40 text-amber-300 text-xs font-mono">
+        </div>
+
+        <!-- OFP / DISPATCH BRIEFING SHEET -->
+        <div class="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden shadow-xl">
+          
+          <!-- Sheet Header -->
+          <div class="px-5 py-4 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="disp-type-badge" class="px-2 py-0.5 text-[10px] font-mono font-bold uppercase rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                  PAX FLIGHT
+                </span>
+                <span id="disp-airline" class="text-sm font-semibold text-slate-200">ITA Airways</span>
+              </div>
+              <div class="mt-1 flex flex-wrap items-baseline gap-3">
+                <span id="disp-fltnum" class="font-mono text-2xl font-bold text-white tracking-tight">ITY1604</span>
+                <span class="text-xs font-mono text-slate-400">
+                  ATC Callsign: <strong id="disp-callsign" class="text-amber-400">ITARROW 1604</strong>
+                </span>
+              </div>
+            </div>
+
+            <div class="text-left sm:text-right">
+              <div id="disp-aircraft-name" class="text-sm font-bold text-cyan-300 font-mono">Airbus A220-300 (BCS3)</div>
+              <div id="disp-aircraft-addon" class="text-xs text-slate-400">Synaptic A220-300</div>
+              <div class="text-[11px] font-mono text-slate-300 mt-0.5">
+                Livrea: <span id="disp-livery" class="text-amber-300">ITA Airways</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- PRE-FLIGHT WORKFLOW CHECKLIST BAR -->
+          <div class="px-5 py-2.5 bg-slate-950/40 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">Pre-Flight Sync:</span>
+            <div class="flex flex-wrap items-center gap-1.5" id="preflight-checklist">
+              <button type="button" data-check="simbrief"
+                class="pf-toggle px-2 py-1 rounded border text-[10px] font-mono transition bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500">
+                1. SimBrief OFP
+              </button>
+              <button type="button" data-check="activesky"
+                class="pf-toggle px-2 py-1 rounded border text-[10px] font-mono transition bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500">
+                2. Active Sky Wx
+              </button>
+              <button type="button" data-check="beyondatc"
+                class="pf-toggle px-2 py-1 rounded border text-[10px] font-mono transition bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500">
+                3. BeyondATC
+              </button>
+              <button type="button" data-check="gees"
+                class="pf-toggle px-2 py-1 rounded border text-[10px] font-mono transition bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500">
+                4. Gees Landing
+              </button>
+            </div>
+          </div>
+
+          <!-- Route Origin -> Destination -> Alternate -->
+          <div class="p-5 border-b border-slate-800 space-y-4">
+            <div class="grid grid-cols-1 sm:grid-cols-11 gap-4 items-center">
+              
+              <!-- ORIGIN -->
+              <div class="sm:col-span-4 p-3 rounded-lg bg-slate-950/80 border border-slate-800">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-mono uppercase text-slate-400">Partenza (ORIG)</span>
+                  <span id="disp-orig-badge" class="px-1.5 py-0.5 text-[9px] font-mono rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    [CUSTOM SCENERY]
+                  </span>
+                </div>
+                <div class="flex items-center justify-between mt-1">
+                  <span id="disp-orig-icao" class="font-mono text-2xl font-bold text-white">LIBD</span>
+                  <a id="link-charts-orig" href="https://chartfox.org/LIBD" target="_blank" rel="noopener noreferrer"
+                    class="px-2 py-0.5 rounded bg-slate-800 hover:bg-cyan-500/20 hover:text-cyan-300 hover:border-cyan-500/40 border border-slate-700 text-[10px] font-mono text-slate-300 transition">
+                    Charts ↗
+                  </a>
+                </div>
+                <div id="disp-orig-name" class="text-xs text-slate-300 truncate mt-0.5">Bari Karol Wojtyła</div>
+                <div id="disp-orig-meta" class="text-[10px] font-mono text-slate-500 mt-1">Elev: 177 ft • RWY: 3000 m</div>
+              </div>
+
+              <!-- ARROW / FLIGHT TIME -->
+              <div class="sm:col-span-3 flex flex-col items-center justify-center text-center">
+                <span id="disp-duration" class="font-mono text-xs font-bold text-cyan-400 bg-cyan-500/10 border border-cyan-500/25 px-2.5 py-1 rounded-full">
+                  EET 01h 05m
+                </span>
+                <div class="w-full flex items-center gap-1 my-2 text-slate-600">
+                  <div class="h-px bg-slate-700 flex-1"></div>
+                  <svg class="w-4 h-4 text-amber-400" fill="currentColor" viewBox="0 0 20 20">
+                    <path d="M10.894 2.553a1 1 0 00-1.788 0l-7 14a1 1 0 001.169 1.409l5-1.429A1 1 0 009 15.571V11a1 1 0 112 0v4.571a1 1 0 00.725.962l5 1.428a1 1 0 001.17-1.408l-7-14z"/>
+                  </svg>
+                  <div class="h-px bg-slate-700 flex-1"></div>
+                </div>
+                <div class="text-[11px] font-mono text-slate-400 flex items-center gap-1.5">
+                  <span>ALTN: <strong id="disp-altn-icao" class="text-slate-200">LIRP</strong></span>
+                  <a id="link-charts-altn" href="https://chartfox.org/LIRP" target="_blank" rel="noopener noreferrer"
+                    class="px-1.5 py-0.2 rounded bg-slate-800 hover:text-cyan-300 border border-slate-700 text-[9px] font-mono text-slate-400">
+                    Charts ↗
+                  </a>
+                </div>
+                <span id="disp-altn-name" class="block text-[10px] font-mono text-slate-500 truncate max-w-[140px]">Pisa</span>
+              </div>
+
+              <!-- DESTINATION -->
+              <div class="sm:col-span-4 p-3 rounded-lg bg-slate-950/80 border border-slate-800">
+                <div class="flex items-center justify-between">
+                  <span class="text-[10px] font-mono uppercase text-slate-400">Destinazione (DEST)</span>
+                  <span id="disp-dest-badge" class="px-1.5 py-0.5 text-[9px] font-mono rounded bg-emerald-500/15 text-emerald-400 border border-emerald-500/30">
+                    [CUSTOM SCENERY]
+                  </span>
+                </div>
+                <div class="flex items-center justify-between mt-1">
+                  <span id="disp-dest-icao" class="font-mono text-2xl font-bold text-amber-400">LIRF</span>
+                  <a id="link-charts-dest" href="https://chartfox.org/LIRF" target="_blank" rel="noopener noreferrer"
+                    class="px-2 py-0.5 rounded bg-slate-800 hover:bg-cyan-500/20 hover:text-cyan-300 hover:border-cyan-500/40 border border-slate-700 text-[10px] font-mono text-slate-300 transition">
+                    Charts ↗
+                  </a>
+                </div>
+                <div id="disp-dest-name" class="text-xs text-slate-300 truncate mt-0.5">Roma Fiumicino</div>
+                <div id="disp-dest-meta" class="text-[10px] font-mono text-slate-500 mt-1">Elev: 14 ft • RWY: 3900 m</div>
+              </div>
+
+            </div>
+
+            <!-- LIVE METAR BOX WITH WIND/GUST PARSER & RAW/DECODED TOGGLE -->
+            <div class="p-3 rounded-lg bg-slate-950/90 border border-slate-800/90 space-y-2.5">
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold flex items-center gap-1.5">
+                  <span>METAR Live &amp; Analisi Vento</span>
+                  <span class="text-[9px] text-slate-500 font-normal">(AWC / VATSIM)</span>
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <div class="inline-flex rounded bg-slate-900 border border-slate-800 p-0.5 text-[10px] font-mono" role="group" aria-label="Formato METAR">
+                    <button id="btn-metar-raw" type="button"
+                      class="px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-semibold transition">
+                      RAW
+                    </button>
+                    <button id="btn-metar-decoded" type="button"
+                      class="px-2 py-0.5 rounded text-slate-400 hover:text-slate-200 transition">
+                      Leggibile
+                    </button>
+                  </div>
+                  <button id="btn-refresh-metar" type="button"
+                    class="text-[10px] font-mono text-slate-400 hover:text-cyan-300 px-2 py-0.5 rounded bg-slate-900 border border-slate-800 transition">
+                    ↻ Aggiorna
+                  </button>
+                </div>
+              </div>
+
+              <div class="space-y-2 text-[11px]">
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span id="metar-orig-cat" class="px-1.5 py-0.5 text-[9px] font-mono rounded bg-slate-800 text-slate-400 shrink-0">ORIG</span>
+                  <span id="metar-orig-wind" class="hidden px-1.5 py-0.5 text-[9px] font-mono rounded shrink-0"></span>
+                  <span id="metar-orig-text" class="font-mono text-slate-300 break-all leading-snug">Caricamento METAR...</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span id="metar-dest-cat" class="px-1.5 py-0.5 text-[9px] font-mono rounded bg-slate-800 text-slate-400 shrink-0">DEST</span>
+                  <span id="metar-dest-wind" class="hidden px-1.5 py-0.5 text-[9px] font-mono rounded shrink-0"></span>
+                  <span id="metar-dest-text" class="font-mono text-slate-300 break-all leading-snug">Caricamento METAR...</span>
+                </div>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <span id="metar-altn-cat" class="px-1.5 py-0.5 text-[9px] font-mono rounded bg-slate-800 text-slate-400 shrink-0">ALTN</span>
+                  <span id="metar-altn-wind" class="hidden px-1.5 py-0.5 text-[9px] font-mono rounded shrink-0"></span>
+                  <span id="metar-altn-text" class="font-mono text-slate-400 break-all leading-snug">Caricamento METAR...</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Schedule & Performance Metrics -->
+          <div class="grid grid-cols-2 sm:grid-cols-4 border-b border-slate-800 divide-y sm:divide-y-0 sm:divide-x divide-slate-800 bg-slate-900/50">
+            <div class="p-3.5">
+              <div class="flex items-center justify-between gap-1">
+                <span id="disp-etd-label" class="text-[10px] font-mono uppercase text-slate-400">ETD (Reale)</span>
+                <button id="btn-resync-etd" type="button" title="Passa a partenza immediata (+35 min da ora)"
+                  class="text-[10px] font-mono text-cyan-400 hover:text-cyan-300">
+                  ↻ +35m
+                </button>
+              </div>
+              <div id="disp-etd-utc" class="font-mono text-lg font-bold text-cyan-300 mt-0.5">--:-- Z</div>
+              <div id="disp-etd-local" class="font-mono text-[11px] text-slate-400">Locale: --:--</div>
+            </div>
+            <div class="p-3.5">
+              <div class="text-[10px] font-mono uppercase text-slate-400">ETA Stimato (UTC)</div>
+              <div id="disp-eta-utc" class="font-mono text-lg font-bold text-slate-100 mt-0.5">--:-- Z</div>
+              <div id="disp-eta-local" class="font-mono text-[11px] text-slate-500">Locale: --:--</div>
+            </div>
+            <div class="p-3.5">
+              <div id="disp-payload-label" class="text-[10px] font-mono uppercase text-slate-400">Passeggeri / Cargo</div>
+              <div id="disp-pax" class="font-mono text-lg font-bold text-slate-100 mt-0.5">132 PAX</div>
+              <div id="disp-payload" class="font-mono text-[11px] text-amber-400">Cargo: 1.4 t (1400 kg)</div>
+            </div>
+            <div class="p-3.5">
+              <div class="text-[10px] font-mono uppercase text-slate-400">Cost Index &amp; Reg</div>
+              <div id="disp-ci" class="font-mono text-lg font-bold text-slate-100 mt-0.5">CI 22</div>
+              <div id="disp-reg" class="font-mono text-[11px] text-slate-400">Reg: EI-HHK</div>
+            </div>
+          </div>
+
+          <!-- DAILY SCHEDULED TIMETABLE SLOTS BAR -->
+
+          <!-- DAILY SCHEDULED TIMETABLE SLOTS BAR -->
+          <div id="disp-sched-slots-bar" class="px-5 py-2.5 bg-slate-950/50 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">
+              Operativo Giornaliero (Locale):
+            </span>
+            <div id="disp-sched-slots" class="flex flex-wrap items-center gap-1.5">
+            </div>
+          </div>
+
+          <!-- IMPORTED SIMBRIEF OFP PANEL (HIDDEN UNTIL IMPORTED) -->
+          <div id="simbrief-ofp-panel" class="hidden p-4 bg-cyan-950/20 border-b border-cyan-500/30 space-y-2.5">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div class="flex items-center gap-2">
+                <span class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-cyan-500/20 text-cyan-300 border border-cyan-500/40">
+                  OFP SIMBRIEF SINCRONIZZATO
+                </span>
+                <span id="ofp-airac" class="text-[10px] font-mono text-slate-400">AIRAC ----</span>
+              </div>
+              <button id="btn-copy-route" type="button"
+                class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono text-cyan-300 transition">
+                Copia Rotta ATC
+              </button>
+            </div>
+
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
+              <div class="p-2 rounded bg-slate-950/80 border border-slate-800">
+                <span class="block text-[9px] text-slate-400 uppercase">Block Fuel</span>
+                <strong id="ofp-block-fuel" class="text-amber-400">---- kg</strong>
+              </div>
+              <div class="p-2 rounded bg-slate-950/80 border border-slate-800">
+                <span class="block text-[9px] text-slate-400 uppercase">Riserva (FINRES)</span>
+                <strong id="ofp-reserve-fuel" class="text-slate-200">---- kg</strong>
+              </div>
+              <div class="p-2 rounded bg-slate-950/80 border border-slate-800">
+                <span class="block text-[9px] text-slate-400 uppercase">Livello Crociera</span>
+                <strong id="ofp-cruise-fl" class="text-cyan-300">FL---</strong>
+              </div>
+              <div class="p-2 rounded bg-slate-950/80 border border-slate-800">
+                <span class="block text-[9px] text-slate-400 uppercase">Piste Previste</span>
+                <strong id="ofp-rwys" class="text-slate-200">-- / --</strong>
+              </div>
+            </div>
+
+            <div class="p-2 rounded bg-slate-950 border border-slate-800 text-[11px] font-mono text-cyan-200 break-all">
+              <span class="text-slate-500 select-none">RTE: </span><span id="ofp-atc-route">---</span>
+            </div>
+          </div>
+
+          <!-- MEL / ABNORMAL DISPATCH ALERT (HIDDEN UNLESS ACTIVE) -->
+          <div id="disp-mel-box" class="hidden p-4 bg-rose-500/10 border-b border-rose-500/30 flex items-start gap-3">
+            <span class="px-1.5 py-0.5 text-[10px] font-mono font-bold rounded bg-rose-500/20 text-rose-300 border border-rose-500/40 shrink-0 mt-0.5">
+              MEL / OPS
+            </span>
+            <div>
+              <div class="flex items-center gap-2">
+                <span id="disp-mel-title" class="text-xs font-mono font-bold text-rose-300">MEL 49-10: APU INOP</span>
+                <span id="disp-mel-bonus" class="text-[10px] font-mono text-amber-300">(+60 XP Bonus)</span>
+              </div>
+              <p id="disp-mel-desc" class="text-xs text-slate-300 mt-0.5 leading-relaxed"></p>
+            </div>
+          </div>
+
+          <!-- Operational Dispatcher Notes -->
+          <div class="p-4 bg-amber-500/5 border-b border-slate-800 flex items-start gap-3">
+            <svg class="w-5 h-5 text-amber-400 shrink-0 mt-0.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+            </svg>
+            <div>
+              <div class="text-[10px] font-mono uppercase tracking-wider text-amber-400 font-semibold">Nota Operativa Dispatch &amp; Briefing</div>
+              <p id="disp-ops-note" class="text-xs text-slate-300 mt-0.5 leading-relaxed">
+                Caricamento nota operativa...
+              </p>
+            </div>
+          </div>
+
+          <!-- SimBrief Launch & Import Bar -->
+          <div class="p-4 bg-slate-950/60 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <input id="input-simbrief-user" type="text" placeholder="SimBrief User / ID"
+                class="w-36 sm:w-40 px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 font-mono text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" />
+              <button id="btn-import-simbrief" type="button"
+                class="px-3 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-cyan-500/40 text-cyan-300 font-mono font-semibold text-xs transition whitespace-nowrap">
+                ↓ Importa OFP
+              </button>
+            </div>
+
+            <a id="btn-simbrief" href="https://dispatch.simbrief.com/options/custom" target="_blank" rel="noopener noreferrer"
+              class="px-5 py-2.5 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/15">
+              <span>Apri su SimBrief</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14"/>
+              </svg>
+            </a>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- RIGHT COLUMN: POST-FLIGHT DEBRIEFING & CAREER (5 COLS) -->
+      <section class="lg:col-span-5 space-y-4">
+        
+        <!-- Debriefing Form Card -->
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800 space-y-4">
+          <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+            <div>
+              <h2 class="text-xs font-mono uppercase tracking-wider text-amber-400 font-semibold">
+                Debriefing Post-Volo
+              </h2>
+              <p id="debrief-route-label" class="text-xs font-mono text-slate-400 mt-0.5">
+                Tratta attiva: LIBD → LIRF
+              </p>
+            </div>
+            <span class="px-2 py-0.5 text-[10px] font-mono rounded bg-slate-800 text-slate-300 border border-slate-700">
+              LOG &amp; XP
+            </span>
+          </div>
+
+          <form id="debrief-form" class="space-y-3">
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="input-landing-rate" class="block text-[11px] font-mono text-slate-300 mb-1">
+                  Landing Rate (fpm)
+                </label>
+                <input id="input-landing-rate" type="number" required placeholder="es. -145"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500" />
+              </div>
+
+              <div>
+                <label for="input-fuel-rem" class="block text-[11px] font-mono text-slate-300 mb-1">
+                  Carburante Residuo (kg)
+                </label>
+                <input id="input-fuel-rem" type="number" required min="0" placeholder="es. 2450"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-white placeholder-slate-600 focus:outline-none focus:border-amber-500" />
+              </div>
+            </div>
+
+            <!-- Quick LBS <-> KG Converter -->
+            <div class="p-2.5 rounded-lg bg-slate-950/80 border border-slate-800/90 space-y-2">
+              <div class="flex items-center justify-between">
+                <span class="text-[10px] font-mono uppercase tracking-wider text-cyan-400 font-semibold">
+                  Convertitore Peso (LBS ↔ KG)
+                </span>
+                <div class="flex items-center gap-2">
+                  <button type="button" id="btn-apply-conv-fuel"
+                    class="text-[10px] font-mono text-amber-400 hover:text-amber-300 underline underline-offset-2">
+                    ↓ Usa in FOB Residuo
+                  </button>
+                  <button type="button" id="btn-clear-conv" title="Svuota convertitore"
+                    class="text-[10px] font-mono text-slate-500 hover:text-slate-300">
+                    ✕
+                  </button>
+                </div>
+              </div>
+              <div class="grid grid-cols-11 gap-2 items-center">
+                <div class="col-span-5 relative">
+                  <input id="conv-lbs" type="number" min="0" step="any" placeholder="es. 5400"
+                    class="w-full pl-2.5 pr-9 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500" />
+                  <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 pointer-events-none">LBS</span>
+                </div>
+                <div class="col-span-1 text-center font-mono text-xs text-slate-500 select-none">↔</div>
+                <div class="col-span-5 relative">
+                  <input id="conv-kg" type="number" min="0" step="any" placeholder="es. 2449"
+                    class="w-full pl-2.5 pr-8 py-1.5 rounded bg-slate-900 border border-slate-700 font-mono text-xs text-cyan-300 placeholder-slate-600 focus:outline-none focus:border-cyan-500" />
+                  <span class="absolute right-2 top-1/2 -translate-y-1/2 text-[10px] font-mono text-slate-400 pointer-events-none">KG</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label for="input-actual-min" class="block text-[11px] font-mono text-slate-300 mb-1">
+                  Durata Effettiva (min)
+                </label>
+                <input id="input-actual-min" type="number" required min="10" max="600" value="65"
+                  class="w-full px-3 py-2 rounded-lg bg-slate-950 border border-slate-700 font-mono text-sm text-white focus:outline-none focus:border-amber-500" />
+              </div>
+
+              <div>
+                <label for="select-punctuality" class="block text-[11px] font-mono text-slate-300 mb-1">
+                  Puntualità (Block-On)
+                </label>
+                <select id="select-punctuality"
+                  class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+                  <option value="ONTIME">In Orario (±15 min)</option>
+                  <option value="MINOR_DELAY">Ritardo Lieve (15–30 min)</option>
+                  <option value="MAJOR_DELAY">Ritardo Grave (&gt;30 min)</option>
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label for="select-sop" class="block text-[11px] font-mono text-slate-300 mb-1">
+                Condotta ATC (BeyondATC) &amp; SOP
+              </label>
+              <select id="select-sop"
+                class="w-full px-2.5 py-2 rounded-lg bg-slate-950 border border-slate-700 text-xs text-slate-200 focus:outline-none focus:border-amber-500">
+                <option value="CLEAN">Nessuna penalità — Volo da manuale (+100 XP)</option>
+                <option value="MINOR_PENALTY">Lieve infrazione ATC / velocità / luci (-150 XP)</option>
+                <option value="MAJOR_PENALTY">Grave infrazione / Avvicinamento instabile (-350 XP)</option>
+              </select>
+            </div>
+
+            <!-- Live Score & Reward Preview -->
+            <div class="p-3 rounded-lg bg-slate-950 border border-slate-800 grid grid-cols-3 gap-2 text-center">
+              <div>
+                <div class="text-[10px] font-mono uppercase text-slate-400">Valutazione</div>
+                <div id="preview-grade" class="font-mono text-xl font-bold text-slate-500 mt-0.5">--</div>
+              </div>
+              <div class="border-x border-slate-800">
+                <div class="text-[10px] font-mono uppercase text-slate-400">XP Stimati</div>
+                <div id="preview-xp" class="font-mono text-base font-bold text-slate-500 mt-1">-- XP</div>
+              </div>
+              <div>
+                <div class="text-[10px] font-mono uppercase text-slate-400">Compenso</div>
+                <div id="preview-pay" class="font-mono text-base font-bold text-slate-500 mt-1">€ --</div>
+              </div>
+            </div>
+
+            <button id="btn-submit-debrief" type="submit"
+              class="w-full py-2.5 px-4 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-xs uppercase tracking-wider transition shadow-lg shadow-emerald-500/10">
+              Completa Volo, Aggiorna Posizione &amp; Salva Logbook
+            </button>
+          </form>
+        </div>
+
+        <!-- Career Ranks Reference Card -->
+        <div class="p-4 rounded-xl bg-slate-900 border border-slate-800">
+          <h3 class="text-[11px] font-mono uppercase tracking-wider text-slate-400 font-semibold mb-2.5">
+            Progressione Gradi Compagnia
+          </h3>
+          <div id="ranks-list" class="space-y-1.5 text-xs font-mono">
+          </div>
+        </div>
+
+      </section>
+    </div>
+
+    <!-- PILOT PERFORMANCE ANALYTICS STRIP -->
+    <section class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+      <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+        <div class="text-[10px] font-mono uppercase text-slate-400">Media Touchdown</div>
+        <div id="perf-avg-fpm" class="font-mono text-lg font-bold text-slate-200 mt-0.5">-- fpm</div>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+        <div class="text-[10px] font-mono uppercase text-slate-400">Miglior Atterraggio</div>
+        <div id="perf-best-fpm" class="font-mono text-lg font-bold text-emerald-400 mt-0.5">-- fpm</div>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+        <div class="text-[10px] font-mono uppercase text-slate-400">Voti Eccellenti (S/A)</div>
+        <div id="perf-sa-rate" class="font-mono text-lg font-bold text-amber-400 mt-0.5">-- %</div>
+      </div>
+      <div class="p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+        <div class="text-[10px] font-mono uppercase text-slate-400">Aereo Più Usato</div>
+        <div id="perf-fav-fleet" class="font-mono text-lg font-bold text-cyan-300 mt-0.5">---</div>
+      </div>
+      <div class="col-span-2 sm:col-span-1 p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+        <div class="text-[10px] font-mono uppercase text-slate-400">Aeroporti Visitati</div>
+        <div id="perf-airports-count" class="font-mono text-lg font-bold text-slate-200 mt-0.5">0 ICAO</div>
+      </div>
+    </section>
+
+    <!-- BOTTOM SECTION: PILOT LOGBOOK -->
+    <section class="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <h2 class="text-xs font-mono uppercase tracking-wider text-slate-200 font-semibold">
+            Pilot Logbook — Registro Voli Completati
+          </h2>
+        </div>
+        <span class="text-[11px] font-mono text-slate-400">
+          Salvataggio automatico in localStorage
+        </span>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-800 bg-slate-950/40 text-[10px] font-mono uppercase text-slate-400">
+              <th class="py-2.5 px-4">Data (UTC)</th>
+              <th class="py-2.5 px-4">Volo / Callsign</th>
+              <th class="py-2.5 px-4">Tratta</th>
+              <th class="py-2.5 px-4">Aeromobile</th>
+              <th class="py-2.5 px-4">Durata</th>
+              <th class="py-2.5 px-4">Touchdown</th>
+              <th class="py-2.5 px-4">FOB Res.</th>
+              <th class="py-2.5 px-4">Voto</th>
+              <th class="py-2.5 px-4 text-right">XP / Compenso</th>
+              <th class="py-2.5 px-4 text-center">Azioni</th>
+            </tr>
+          </thead>
+          <tbody id="logbook-tbody" class="divide-y divide-slate-800/70 text-xs font-mono">
+          </tbody>
+        </table>
+      </div>
+
+      <div id="logbook-empty" class="p-8 text-center text-xs font-mono text-slate-500">
+        Nessun volo registrato nel logbook. Genera un piano di volo, volalo su MSFS 2020 e compila il debriefing per iniziare la tua carriera!
+      </div>
+    </section>
+
+  </main>
+
+  <script src="routes.js"></script>
+  <script src="ga_routes.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

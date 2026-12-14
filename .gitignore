@@ -1,0 +1,8 @@
+# Salvataggi locali e backup carriera
+*Backup*.json
+*.bak
+
+# File di sistema e editor
+.DS_Store
+Thumbs.db
+.vscode/
