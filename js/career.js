@@ -1,5 +1,12 @@
-import { RANKS, pad2, showToast } from "./config.js";
-import { state, saveState, recalculateCareerTotals, getCurrentRank } from "./state.js";
+import { INITIAL_BALANCE, RANKS, pad2, showToast } from "./config.js";
+import {
+  state,
+  DB,
+  saveState,
+  recalculateCareerTotals,
+  getCurrentRank,
+  getTotalDeadheadSpent
+} from "./state.js";
 
 export function resetDebriefForm(defaultMinutes = 65) {
   document.getElementById("input-landing-rate").value = "";
@@ -82,7 +89,7 @@ export function calculateDebriefOutcome() {
   if (flight.type === "GA") {
     if (flight.subCategory === "PISTON") minReserveKg = 25;
     else if (flight.subCategory === "EXECUTIVE_JET") minReserveKg = 300;
-    else minReserveKg = 80; // TURBOPROP / UTILITY
+    else minReserveKg = 80;
   }
 
   if (fuelRem < minReserveKg) {
@@ -220,6 +227,12 @@ export function renderTelemetry() {
   document.getElementById("stat-flights").textContent = `(${state.logbook.length} voli)`;
   document.getElementById("stat-balance").textContent = `€ ${state.balance.toLocaleString("it-IT")}`;
 
+  const dhSpent = getTotalDeadheadSpent();
+  const balSubEl = document.getElementById("stat-balance-sub");
+  if (balSubEl) {
+    balSubEl.textContent = `Compensi netti • Spese TP: € ${dhSpent.toLocaleString("it-IT")}`;
+  }
+
   const ranksListEl = document.getElementById("ranks-list");
   ranksListEl.innerHTML = RANKS.map((r) => {
     const isCurrent = r.title === rankInfo.current.title;
@@ -237,6 +250,8 @@ export function renderTelemetry() {
       </div>
     `;
   }).join("");
+
+  renderDeadheadLog();
 }
 
 export function renderPerformanceStats() {
@@ -296,8 +311,12 @@ export function renderPerformanceStats() {
 export function renderLogbook() {
   const tbody = document.getElementById("logbook-tbody");
   const emptyEl = document.getElementById("logbook-empty");
+  const badgeEl = document.getElementById("badge-flights-count");
 
-  if (!state.logbook || state.logbook.length === 0) {
+  const logs = state.logbook || [];
+  if (badgeEl) badgeEl.textContent = String(logs.length);
+
+  if (logs.length === 0) {
     tbody.innerHTML = "";
     emptyEl.classList.remove("hidden");
     return;
@@ -305,7 +324,7 @@ export function renderLogbook() {
 
   emptyEl.classList.add("hidden");
 
-  tbody.innerHTML = state.logbook
+  tbody.innerHTML = logs
     .map((item) => {
       const fpmVal = Math.abs(item.landingFpm);
       const fpmColor =
@@ -370,6 +389,94 @@ export function renderLogbook() {
       `;
     })
     .join("");
+}
+
+export function renderDeadheadLog() {
+  const tbody = document.getElementById("deadhead-tbody");
+  const emptyEl = document.getElementById("deadhead-empty");
+  const badgeEl = document.getElementById("badge-deadhead-count");
+  if (!tbody || !emptyEl) return;
+
+  const dhList = state.deadheadHistory || [];
+  if (badgeEl) badgeEl.textContent = String(dhList.length);
+
+  // Aggiorna riepilogo contabile
+  const totalPay = (state.logbook || []).reduce((sum, e) => sum + (Number(e.payEarned) || 0), 0);
+  const dhSpent = getTotalDeadheadSpent();
+
+  const initEl = document.getElementById("ledger-init-bal");
+  const revEl = document.getElementById("ledger-flight-rev");
+  const costEl = document.getElementById("ledger-dh-cost");
+  const netEl = document.getElementById("ledger-net-bal");
+
+  if (initEl) initEl.textContent = `€ ${INITIAL_BALANCE.toLocaleString("it-IT")}`;
+  if (revEl) revEl.textContent = `+€ ${totalPay.toLocaleString("it-IT")}`;
+  if (costEl) costEl.textContent = `-€ ${dhSpent.toLocaleString("it-IT")}`;
+  if (netEl) netEl.textContent = `€ ${state.balance.toLocaleString("it-IT")}`;
+
+  if (dhList.length === 0) {
+    tbody.innerHTML = "";
+    emptyEl.classList.remove("hidden");
+    return;
+  }
+
+  emptyEl.classList.add("hidden");
+
+  tbody.innerHTML = dhList
+    .map((item) => {
+      const fromCity = DB?.AIRPORTS?.[item.from]?.city || "";
+      const toCity = DB?.AIRPORTS?.[item.to]?.city || "";
+      const distText = item.distanceNm ? `${item.distanceNm} NM` : "-- NM";
+
+      return `
+        <tr class="hover:bg-slate-800/40 transition">
+          <td class="py-2.5 px-4 text-slate-400 whitespace-nowrap">${item.dateUtc}</td>
+          <td class="py-2.5 px-4 whitespace-nowrap">
+            <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-amber-500/15 text-amber-300 border border-amber-500/30">
+              DEADHEAD / TP
+            </span>
+          </td>
+          <td class="py-2.5 px-4 whitespace-nowrap">
+            <span class="font-bold text-slate-200">${item.from}</span>
+            ${fromCity ? `<span class="text-[11px] text-slate-500">(${fromCity})</span>` : ""}
+            <span class="text-slate-500 mx-1.5">→</span>
+            <span class="font-bold text-amber-400">${item.to}</span>
+            ${toCity ? `<span class="text-[11px] text-slate-500">(${toCity})</span>` : ""}
+          </td>
+          <td class="py-2.5 px-4 text-cyan-300 whitespace-nowrap">${distText}</td>
+          <td class="py-2.5 px-4 text-right font-semibold text-rose-400 whitespace-nowrap">
+            -€ ${Number(item.cost || 0).toLocaleString("it-IT")}
+          </td>
+          <td class="py-2.5 px-4 text-center whitespace-nowrap">
+            <button type="button" data-action="delete-dh" data-id="${item.id}" title="Storna ed elimina voce Deadhead"
+              class="px-2 py-1 rounded bg-slate-800 hover:bg-rose-500/20 hover:text-rose-300 border border-slate-700 text-slate-300 transition">
+              🗑
+            </button>
+          </td>
+        </tr>
+      `;
+    })
+    .join("");
+}
+
+export function deleteDeadheadEntry(dhId) {
+  const idx = (state.deadheadHistory || []).findIndex((item) => item.id === dhId);
+  if (idx === -1) return;
+
+  const removed = state.deadheadHistory[idx];
+  if (
+    !confirm(
+      `Vuoi stornare il biglietto Deadhead ${removed.from} → ${removed.to} (-€ ${removed.cost})?\nL'importo verrà riaccreditato sul saldo compagnia.`
+    )
+  ) {
+    return;
+  }
+
+  state.deadheadHistory.splice(idx, 1);
+  recalculateCareerTotals();
+  saveState();
+  renderTelemetry();
+  showToast(`Trasferimento ${removed.from} → ${removed.to} stornato (+€ ${removed.cost}).`, "info");
 }
 
 export function openEditLogModal(logId) {

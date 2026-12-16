@@ -2,11 +2,14 @@ import {
   MEL_SCENARIOS,
   GA_MEL_SCENARIOS,
   DEFAULT_CHECKLIST,
+  calculateDistanceNm,
+  calculateInitialBearing,
+  calculateDeadheadCost,
   pad2,
   randomInt,
   showToast
 } from "./config.js";
-import { state, DB, saveState } from "./state.js";
+import { state, DB, saveState, recordDeadheadTransfer } from "./state.js";
 import {
   getAutoFlightType,
   computeRealScheduledTimes,
@@ -15,6 +18,9 @@ import {
 import { buildSimBriefUrl, renderSimBriefOfpPanel } from "./simbrief.js";
 import { fetchLiveMetars } from "./metar.js";
 import { renderTelemetry, resetDebriefForm } from "./career.js";
+import { updateMapView } from "./map.js";
+
+let pendingDeadheadTarget = null;
 
 export function populateLocationOverrideSelector() {
   const select = document.getElementById("select-change-location");
@@ -26,11 +32,18 @@ export function populateLocationOverrideSelector() {
     return a.icao.localeCompare(b.icao);
   });
 
-  select.innerHTML = `<option value="">-- Seleziona nuovo aeroporto attuale --</option>`;
+  select.innerHTML = `<option value="">-- Acquista biglietto Deadhead per... --</option>`;
   airports.forEach((apt) => {
     const opt = document.createElement("option");
     opt.value = apt.icao;
-    opt.textContent = `${apt.icao} — ${apt.city} (${apt.customScenery ? "Custom" : "Default"})`;
+    if (apt.icao === state.currentLocation) {
+      opt.disabled = true;
+      opt.textContent = `${apt.icao} — ${apt.city} (Posizione attuale)`;
+    } else {
+      const { distanceNm, cost } = calculateDeadheadCost(state.currentLocation, apt.icao);
+      const star = apt.customScenery ? " ★" : "";
+      opt.textContent = `${apt.icao} — ${apt.city} (${distanceNm} NM • -€ ${cost})${star}`;
+    }
     select.appendChild(opt);
   });
 }
@@ -309,18 +322,80 @@ export function generateNewFlight(forcedRouteId = null) {
   resetDebriefForm(flightInstance.durationMin);
 }
 
-export function changeCurrentLocation(newIcao, toastMsg) {
-  if (!DB.AIRPORTS[newIcao]) return;
-  state.currentLocation = newIcao;
-  saveState();
+export function requestDeadheadTeleport(targetIcao) {
+  if (!targetIcao || !DB.AIRPORTS[targetIcao]) return;
+  if (targetIcao === state.currentLocation) {
+    showToast(`Ti trovi già a ${targetIcao}.`, "info");
+    return;
+  }
+
+  const { distanceNm, cost } = calculateDeadheadCost(state.currentLocation, targetIcao);
+  if (state.balance < cost) {
+    showToast(
+      `Saldo insufficiente (€ ${state.balance.toLocaleString("it-IT")}) per Deadhead ${state.currentLocation} → ${targetIcao} (€ ${cost}, ${distanceNm} NM). Vola una tratta per guadagnare fondi!`,
+      "error"
+    );
+    return;
+  }
+
+  const origApt = DB.AIRPORTS[state.currentLocation] || { icao: state.currentLocation, city: state.currentLocation };
+  const destApt = DB.AIRPORTS[targetIcao] || { icao: targetIcao, city: targetIcao };
+
+  pendingDeadheadTarget = {
+    from: state.currentLocation,
+    to: targetIcao,
+    distanceNm,
+    cost
+  };
+
+  document.getElementById("dh-orig-icao").textContent = origApt.icao;
+  document.getElementById("dh-orig-city").textContent = origApt.city || origApt.name;
+  document.getElementById("dh-dest-icao").textContent = destApt.icao;
+  document.getElementById("dh-dest-city").textContent = destApt.city || destApt.name;
+  document.getElementById("dh-distance").textContent = `${distanceNm} NM`;
+  document.getElementById("dh-bal-before").textContent = `€ ${state.balance.toLocaleString("it-IT")}`;
+  document.getElementById("dh-cost").textContent = `-€ ${cost.toLocaleString("it-IT")}`;
+  document.getElementById("dh-bal-after").textContent = `€ ${(state.balance - cost).toLocaleString("it-IT")}`;
+
+  document.getElementById("deadhead-modal").classList.remove("hidden");
+}
+
+export function closeDeadheadModal() {
+  pendingDeadheadTarget = null;
+  document.getElementById("deadhead-modal").classList.add("hidden");
+  const select = document.getElementById("select-change-location");
+  if (select) select.value = "";
+}
+
+export function confirmDeadheadTeleport() {
+  if (!pendingDeadheadTarget) return;
+  const { from, to, distanceNm, cost } = pendingDeadheadTarget;
+  closeDeadheadModal();
+
+  if (state.balance < cost) {
+    showToast("Saldo insufficiente per completare il trasferimento.", "error");
+    return;
+  }
+
+  recordDeadheadTransfer(from, to, distanceNm, cost);
+
+  const select = document.getElementById("select-change-location");
+  if (select) {
+    select.classList.add("hidden");
+    select.value = "";
+  }
+
+  populateLocationOverrideSelector();
   populateDestFilter();
   populateManualRouteSelector();
   generateNewFlight();
   renderLocationCard();
   renderTelemetry();
-  if (toastMsg) {
-    showToast(toastMsg, "info");
-  }
+
+  showToast(
+    `Biglietto Deadhead ${from} → ${to} (${distanceNm} NM) acquistato: -€ ${cost}.`,
+    "info"
+  );
 }
 
 export function selectScheduleSlot(slotStr) {
@@ -376,6 +451,20 @@ export function renderLocationCard() {
     apt.sceneryDev ? ` (${apt.sceneryDev})` : ""
   }`;
   applySceneryBadge(document.getElementById("stat-location-badge"), apt.customScenery);
+
+  const resetHubBtn = document.getElementById("btn-reset-hub");
+  if (resetHubBtn) {
+    if (state.currentLocation === "LIBD") {
+      resetHubBtn.textContent = "Hub LIBD";
+      resetHubBtn.disabled = true;
+      resetHubBtn.className = "text-[10px] font-mono text-slate-600 cursor-default";
+    } else {
+      const { cost } = calculateDeadheadCost(state.currentLocation, "LIBD");
+      resetHubBtn.textContent = `Deadhead LIBD (-€ ${cost})`;
+      resetHubBtn.disabled = false;
+      resetHubBtn.className = "text-[10px] font-mono text-amber-400 hover:text-amber-300 underline underline-offset-2";
+    }
+  }
 }
 
 export function renderPreFlightChecklist(checklist = DEFAULT_CHECKLIST) {
@@ -497,6 +586,13 @@ export function renderActiveFlight(flight) {
   const durM = pad2(flight.durationMin % 60);
   document.getElementById("disp-duration").textContent = `EET ${durH}h ${durM}m`;
 
+  const gcDistEl = document.getElementById("disp-gc-dist");
+  if (gcDistEl) {
+    const distNm = calculateDistanceNm(flight.orig, flight.dest);
+    const hdg = pad2(calculateInitialBearing(flight.orig, flight.dest)).padStart(3, "0");
+    gcDistEl.textContent = `GCD: ${distNm} NM • HDG ${hdg}°`;
+  }
+
   const etdLabelEl = document.getElementById("disp-etd-label");
   if (etdLabelEl) {
     etdLabelEl.textContent = flight.scheduleMode === "REAL" ? "ETD (Reale)" : "ETD (+35m)";
@@ -548,4 +644,6 @@ export function renderActiveFlight(flight) {
 
   document.getElementById("debrief-route-label").textContent =
     `Tratta attiva: ${flight.orig} → ${flight.dest} (${flight.airlineIcao}${flight.fltNum})`;
+
+  updateMapView();
 }

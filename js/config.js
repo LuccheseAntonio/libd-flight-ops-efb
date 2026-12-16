@@ -3,6 +3,112 @@ export const INITIAL_BALANCE = 2500;
 export const LBS_TO_KG = 0.45359237;
 export const KT_TO_KMH = 1.852;
 
+// Tariffa Teletrasporto / Biglietto Deadhead
+export const DEADHEAD_BASE_FEE = 60;   // € quota fissa gestione
+export const DEADHEAD_PER_NM = 0.35;   // € per miglio nautico ortodromico
+export const DEADHEAD_MIN_COST = 85;   // € minimo per spostamento
+
+export const AIRPORT_COORDS = {
+  // Italia
+  LIBD: { lat: 41.1389, lon: 16.7606 },
+  LIRF: { lat: 41.8003, lon: 12.2389 },
+  LIMC: { lat: 45.6306, lon: 8.7281 },
+  LIML: { lat: 45.4451, lon: 9.2767 },
+  LIME: { lat: 45.6739, lon: 9.7042 },
+  LIMF: { lat: 45.2008, lon: 7.6496 },
+  LIPZ: { lat: 45.5053, lon: 12.3519 },
+  LIPQ: { lat: 45.8275, lon: 13.4722 },
+  LIPE: { lat: 44.5354, lon: 11.2887 },
+  LIRQ: { lat: 43.8100, lon: 11.2051 },
+  LIRP: { lat: 43.6839, lon: 10.3927 },
+  LICJ: { lat: 38.1760, lon: 13.0910 },
+  LICC: { lat: 37.4668, lon: 15.0664 },
+  // Germania
+  EDDP: { lat: 51.4239, lon: 12.2364 },
+  EDDF: { lat: 50.0379, lon: 8.5622 },
+  EDDK: { lat: 50.8659, lon: 7.1427 },
+  EDDM: { lat: 48.3538, lon: 11.7861 },
+  EDDB: { lat: 52.3667, lon: 13.5033 },
+  // UK & Irlanda
+  EGSS: { lat: 51.8850, lon: 0.2350 },
+  EGLL: { lat: 51.4700, lon: -0.4543 },
+  EGKK: { lat: 51.1537, lon: -0.1821 },
+  EGGW: { lat: 51.8747, lon: -0.3683 },
+  EIDW: { lat: 53.4213, lon: -6.2701 },
+  // Benelux & Francia
+  EHAM: { lat: 52.3086, lon: 4.7639 },
+  EBBR: { lat: 50.9014, lon: 4.4844 },
+  LFPG: { lat: 49.0097, lon: 2.5479 },
+  LFPO: { lat: 48.7233, lon: 2.3794 },
+  LFOB: { lat: 49.4544, lon: 2.1128 },
+  LFMD: { lat: 43.5420, lon: 6.9535 },
+  // Spagna
+  LEBL: { lat: 41.2971, lon: 2.0785 },
+  LEMD: { lat: 40.4719, lon: -3.5626 },
+  LEPA: { lat: 39.5517, lon: 2.7388 },
+  // Svizzera & Austria
+  LSZH: { lat: 47.4647, lon: 8.5492 },
+  LSZA: { lat: 46.0043, lon: 8.9106 },
+  LSZS: { lat: 46.5341, lon: 9.8841 },
+  LOWW: { lat: 48.1103, lon: 16.5697 },
+  LOWI: { lat: 47.2602, lon: 11.3440 },
+  // Europa Centrale & Orientale
+  LKPR: { lat: 50.1008, lon: 14.2600 },
+  LHBP: { lat: 47.4369, lon: 19.2556 },
+  LBSF: { lat: 42.6952, lon: 23.4062 },
+  LGAV: { lat: 37.9364, lon: 23.9445 },
+  EPWA: { lat: 52.1657, lon: 20.9671 },
+  LROP: { lat: 44.5711, lon: 26.0850 }
+};
+
+export function calculateDistanceNm(origIcao, destIcao) {
+  if (!origIcao || !destIcao || origIcao === destIcao) return 0;
+  const c1 = AIRPORT_COORDS[origIcao];
+  const c2 = AIRPORT_COORDS[destIcao];
+  if (!c1 || !c2) return 350; // fallback prudenziale
+
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const R_NM = 3440.065;
+  const dLat = toRad(c2.lat - c1.lat);
+  const dLon = toRad(c2.lon - c1.lon);
+  const lat1 = toRad(c1.lat);
+  const lat2 = toRad(c2.lat);
+
+  const a =
+    Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+    Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) * Math.sin(dLon / 2);
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  return Math.round(R_NM * c);
+}
+
+export function calculateInitialBearing(origIcao, destIcao) {
+  const c1 = AIRPORT_COORDS[origIcao];
+  const c2 = AIRPORT_COORDS[destIcao];
+  if (!c1 || !c2 || origIcao === destIcao) return 0;
+
+  const toRad = (deg) => (deg * Math.PI) / 180;
+  const toDeg = (rad) => (rad * 180) / Math.PI;
+  const lat1 = toRad(c1.lat);
+  const lat2 = toRad(c2.lat);
+  const dLon = toRad(c2.lon - c1.lon);
+
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x =
+    Math.cos(lat1) * Math.sin(lat2) -
+    Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  const brng = Math.round((toDeg(Math.atan2(y, x)) + 360) % 360);
+  return brng === 0 ? 360 : brng;
+}
+
+export function calculateDeadheadCost(origIcao, destIcao) {
+  const distanceNm = calculateDistanceNm(origIcao, destIcao);
+  if (distanceNm <= 0) return { distanceNm: 0, cost: 0 };
+
+  const rawCost = DEADHEAD_BASE_FEE + distanceNm * DEADHEAD_PER_NM;
+  const roundedCost = Math.max(DEADHEAD_MIN_COST, Math.round(rawCost / 5) * 5);
+  return { distanceNm, cost: roundedCost };
+}
+
 export const RANKS = [
   { title: "Second Officer", minXp: 0, payMultiplier: 1.0 },
   { title: "First Officer", minXp: 1000, payMultiplier: 1.15 },
@@ -76,10 +182,12 @@ export const DEFAULT_STATE = {
   melEnabled: false,
   metarDecoded: false,
   scheduleMode: "REAL", // "REAL" | "NOW"
+  mapMode: "ACTIVE",    // "ACTIVE" | "NETWORK" | "LOGBOOK"
   xp: 0,
   totalMinutes: 0,
   balance: INITIAL_BALANCE,
   logbook: [],
+  deadheadHistory: [],
   activeFlight: null
 };
 

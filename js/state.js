@@ -2,6 +2,7 @@ import {
   STORAGE_KEY,
   INITIAL_BALANCE,
   DEFAULT_STATE,
+  AIRPORT_COORDS,
   RANKS,
   showToast
 } from "./config.js";
@@ -11,6 +12,15 @@ export let DB = null;
 
 export function setDB(database) {
   DB = database;
+  if (DB && DB.AIRPORTS) {
+    Object.values(DB.AIRPORTS).forEach((apt) => {
+      const coords = AIRPORT_COORDS[apt.icao];
+      if (coords) {
+        apt.lat = coords.lat;
+        apt.lon = coords.lon;
+      }
+    });
+  }
 }
 
 export function loadState() {
@@ -21,7 +31,8 @@ export function loadState() {
     return {
       ...structuredClone(DEFAULT_STATE),
       ...parsed,
-      logbook: Array.isArray(parsed.logbook) ? parsed.logbook : []
+      logbook: Array.isArray(parsed.logbook) ? parsed.logbook : [],
+      deadheadHistory: Array.isArray(parsed.deadheadHistory) ? parsed.deadheadHistory : []
     };
   } catch (err) {
     console.error("Errore lettura localStorage:", err);
@@ -38,6 +49,11 @@ export function saveState() {
   }
 }
 
+export function getTotalDeadheadSpent() {
+  if (!Array.isArray(state.deadheadHistory)) return 0;
+  return state.deadheadHistory.reduce((sum, item) => sum + (Number(item.cost) || 0), 0);
+}
+
 export function recalculateCareerTotals() {
   let totalMin = 0;
   let totalXp = 0;
@@ -49,9 +65,28 @@ export function recalculateCareerTotals() {
     totalPay += Number(entry.payEarned) || 0;
   });
 
+  const totalDeadheadCost = getTotalDeadheadSpent();
+
   state.totalMinutes = totalMin;
   state.xp = Math.max(0, totalXp);
-  state.balance = INITIAL_BALANCE + totalPay;
+  state.balance = INITIAL_BALANCE + totalPay - totalDeadheadCost;
+}
+
+export function recordDeadheadTransfer(fromIcao, toIcao, distanceNm, cost) {
+  if (!Array.isArray(state.deadheadHistory)) {
+    state.deadheadHistory = [];
+  }
+  state.deadheadHistory.unshift({
+    id: `DH_${Date.now()}`,
+    dateUtc: new Date().toISOString().slice(0, 16).replace("T", " ") + "Z",
+    from: fromIcao,
+    to: toIcao,
+    distanceNm,
+    cost
+  });
+  state.currentLocation = toIcao;
+  recalculateCareerTotals();
+  saveState();
 }
 
 export function getCurrentRank(xp) {
@@ -68,7 +103,7 @@ export function getCurrentRank(xp) {
 export function exportBackupJson() {
   const payload = {
     app: "LIBD Flight Ops & Career Dispatch",
-    version: "3.4",
+    version: "3.5",
     exportedAtUTC: new Date().toISOString(),
     data: state
   };
@@ -104,9 +139,11 @@ export function importBackupJson(event, onImported) {
       Object.assign(state, {
         ...structuredClone(DEFAULT_STATE),
         ...importedData,
-        logbook: Array.isArray(importedData.logbook) ? importedData.logbook : []
+        logbook: Array.isArray(importedData.logbook) ? importedData.logbook : [],
+        deadheadHistory: Array.isArray(importedData.deadheadHistory) ? importedData.deadheadHistory : []
       });
 
+      recalculateCareerTotals();
       saveState();
       if (typeof onImported === "function") {
         onImported();

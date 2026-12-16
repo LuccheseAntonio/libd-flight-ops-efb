@@ -8,6 +8,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
   <script>
     tailwind.config = {
       darkMode: 'class',
@@ -27,12 +29,91 @@
     ::-webkit-scrollbar-track { background: #080d17; }
     ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 3px; }
     ::-webkit-scrollbar-thumb:hover { background: #334155; }
+    /* Dark EFB Leaflet overrides */
+    .leaflet-container { background: #060a12 !important; font-family: 'JetBrains Mono', monospace; }
+    .leaflet-popup-content-wrapper, .leaflet-popup-tip {
+      background: #0f172a !important;
+      color: #e2e8f0 !important;
+      border: 1px solid #334155;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.65);
+    }
+    .leaflet-popup-close-button { color: #94a3b8 !important; }
+    .leaflet-control-attribution {
+      background: rgba(8, 13, 23, 0.8) !important;
+      color: #64748b !important;
+      font-size: 9px !important;
+    }
+    .leaflet-control-attribution a { color: #38bdf8 !important; }
   </style>
 </head>
 <body class="min-h-screen font-sans antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
 
   <!-- TOAST NOTIFICATIONS -->
   <div id="toast-container" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <!-- MODAL CONFERMA DEADHEAD / TELETRASPORTO -->
+  <div id="deadhead-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md rounded-xl bg-slate-900 border border-slate-700 shadow-2xl overflow-hidden">
+      <div class="px-5 py-3.5 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-xs font-mono uppercase tracking-wider text-amber-400 font-bold">Biglietto Posizionamento / Deadhead</h3>
+          <p id="dh-modal-subtitle" class="text-xs font-mono text-slate-400 mt-0.5">Trasferimento istantaneo senza volo</p>
+        </div>
+        <button id="btn-close-dh-modal" type="button" class="text-slate-400 hover:text-white font-mono text-sm px-2 py-1">✕</button>
+      </div>
+
+      <div class="p-5 space-y-4">
+        <div class="p-3.5 rounded-lg bg-slate-950 border border-slate-800 flex items-center justify-between">
+          <div>
+            <div class="text-[10px] font-mono uppercase text-slate-400">Partenza</div>
+            <div id="dh-orig-icao" class="font-mono text-xl font-bold text-white">----</div>
+            <div id="dh-orig-city" class="text-[11px] text-slate-400 truncate max-w-[120px]">---</div>
+          </div>
+          <div class="text-center px-2">
+            <div id="dh-distance" class="px-2 py-0.5 rounded-full bg-cyan-500/10 border border-cyan-500/30 font-mono text-xs font-bold text-cyan-300">
+              --- NM
+            </div>
+            <div class="text-[10px] font-mono text-slate-500 mt-1">Ortodromica</div>
+          </div>
+          <div class="text-right">
+            <div class="text-[10px] font-mono uppercase text-slate-400">Destinazione</div>
+            <div id="dh-dest-icao" class="font-mono text-xl font-bold text-amber-400">----</div>
+            <div id="dh-dest-city" class="text-[11px] text-slate-400 truncate max-w-[120px]">---</div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-3 gap-2 text-center font-mono">
+          <div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800">
+            <div class="text-[9px] uppercase text-slate-400">Saldo Attuale</div>
+            <div id="dh-bal-before" class="text-sm font-bold text-slate-200 mt-0.5">€ 0</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-rose-500/10 border border-rose-500/30">
+            <div class="text-[9px] uppercase text-rose-300">Costo Ticket</div>
+            <div id="dh-cost" class="text-sm font-bold text-rose-400 mt-0.5">-€ 0</div>
+          </div>
+          <div class="p-2.5 rounded-lg bg-slate-950/70 border border-slate-800">
+            <div class="text-[9px] uppercase text-slate-400">Saldo Residuo</div>
+            <div id="dh-bal-after" class="text-sm font-bold text-emerald-400 mt-0.5">€ 0</div>
+          </div>
+        </div>
+
+        <p class="text-[11px] text-slate-400 leading-relaxed">
+          Tariffa positioning: <span class="font-mono text-slate-300">€ 60</span> fissi + <span class="font-mono text-slate-300">€ 0,35/NM</span>. Per evitare costi, vola una tratta commerciale o GA fino a destinazione.
+        </p>
+
+        <div class="pt-2 flex items-center justify-end gap-2 border-t border-slate-800">
+          <button type="button" id="btn-cancel-dh-modal"
+            class="px-3.5 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300">
+            Annulla
+          </button>
+          <button type="button" id="btn-confirm-dh-modal"
+            class="px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-xs font-mono uppercase">
+            Conferma &amp; Paga
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- MODAL MODIFICA RIGA LOGBOOK -->
   <div id="edit-log-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -122,10 +203,10 @@
               LIBD Flight Ops &amp; Career Dispatch
             </h1>
             <span class="hidden sm:inline-block px-1.5 py-0.5 text-[10px] font-mono rounded bg-cyan-500/10 text-cyan-400 border border-cyan-500/30">
-              EFB v3.4
+              EFB v3.5
             </span>
           </div>
-          <p class="text-xs text-slate-400 font-mono">Bari-Palese Dispatch Office • SimBrief, METAR &amp; Operativi Reali</p>
+          <p class="text-xs text-slate-400 font-mono">Bari-Palese Dispatch Office • SimBrief, METAR, Radar &amp; Operativi Reali</p>
         </div>
       </div>
 
@@ -174,11 +255,11 @@
         <div class="flex items-center justify-between gap-2">
           <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Posizione</span>
           <div class="flex items-center gap-2">
-            <button id="btn-change-location" type="button" title="Correggi manualmente l'aeroporto attuale"
+            <button id="btn-change-location" type="button" title="Acquista biglietto Deadhead per un altro aeroporto"
               class="text-[10px] font-mono text-cyan-400 hover:text-cyan-300 underline underline-offset-2">
-              Cambia ICAO
+              Deadhead ICAO
             </button>
-            <button id="btn-reset-hub" type="button" title="Teletrasporto istantaneo a Bari (LIBD) senza volare"
+            <button id="btn-reset-hub" type="button" title="Acquista biglietto Deadhead verso Bari (LIBD)"
               class="text-[10px] font-mono text-amber-400 hover:text-amber-300 underline underline-offset-2">
               Deadhead LIBD
             </button>
@@ -222,7 +303,7 @@
       <div class="p-3.5 rounded-xl bg-slate-900/90 border border-slate-800 flex flex-col justify-between">
         <span class="text-[11px] font-mono uppercase tracking-wider text-slate-400">Saldo Compagnia / Pilota</span>
         <div id="stat-balance" class="mt-1 font-mono text-2xl font-bold text-emerald-400">€ 2.500</div>
-        <div class="text-xs text-slate-400 mt-0.5">Compensi netti da voli completati</div>
+        <div id="stat-balance-sub" class="text-xs text-slate-400 mt-0.5">Compensi netti • Spese TP: € 0</div>
       </div>
 
     </section>
@@ -230,7 +311,7 @@
     <!-- MAIN DISPATCH & DEBRIEF GRID -->
     <div class="grid grid-cols-1 lg:grid-cols-12 gap-5">
 
-      <!-- LEFT COLUMN: ACTIVE FLIGHT DISPATCH (7 COLS) -->
+      <!-- LEFT COLUMN: ACTIVE FLIGHT DISPATCH + RADAR MAP (7 COLS) -->
       <section class="lg:col-span-7 space-y-4">
         
         <!-- Dispatch Filter & Generator Toolbar -->
@@ -408,6 +489,7 @@
                   </svg>
                   <div class="h-px bg-slate-700 flex-1"></div>
                 </div>
+                <div id="disp-gc-dist" class="text-[10px] font-mono text-slate-400 mb-1">GCD: --- NM • HDG ---°</div>
                 <div class="text-[11px] font-mono text-slate-400 flex items-center gap-1.5">
                   <span>ALTN: <strong id="disp-altn-icao" class="text-slate-200">LIRP</strong></span>
                   <a id="link-charts-altn" href="https://chartfox.org/LIRP" target="_blank" rel="noopener noreferrer"
@@ -515,8 +597,6 @@
           </div>
 
           <!-- DAILY SCHEDULED TIMETABLE SLOTS BAR -->
-
-          <!-- DAILY SCHEDULED TIMETABLE SLOTS BAR -->
           <div id="disp-sched-slots-bar" class="px-5 py-2.5 bg-slate-950/50 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
             <span class="text-[10px] font-mono uppercase tracking-wider text-slate-400">
               Operativo Giornaliero (Locale):
@@ -612,6 +692,50 @@
           </div>
 
         </div>
+
+        <!-- INTERACTIVE ROUTE & NETWORK RADAR MAP -->
+        <div class="rounded-xl bg-slate-900 border border-slate-800 overflow-hidden shadow-xl">
+          <div class="px-4 py-3 bg-slate-950/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full bg-cyan-400"></span>
+              <h3 class="text-xs font-mono uppercase tracking-wider text-slate-200 font-semibold">
+                Radar Navigazione &amp; Network Operativo
+              </h3>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <div id="map-mode-group" class="inline-flex rounded bg-slate-900 border border-slate-800 p-0.5 text-[10px] font-mono">
+                <button type="button" data-map-mode="ACTIVE"
+                  class="map-mode-btn px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-semibold transition">
+                  Volo Attivo
+                </button>
+                <button type="button" data-map-mode="NETWORK"
+                  class="map-mode-btn px-2 py-0.5 rounded text-slate-400 hover:text-slate-200 transition">
+                  Partenze da Qui
+                </button>
+                <button type="button" data-map-mode="LOGBOOK"
+                  class="map-mode-btn px-2 py-0.5 rounded text-slate-400 hover:text-slate-200 transition">
+                  Storico Voli
+                </button>
+              </div>
+              <button id="btn-toggle-map-size" type="button" title="Espandi / Riduci altezza mappa"
+                class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[10px] font-mono text-slate-300">
+                ⤢
+              </button>
+            </div>
+          </div>
+
+          <div id="flight-map" class="w-full h-[320px] z-10 transition-all duration-300"></div>
+
+          <div class="px-4 py-2 bg-slate-950/60 border-t border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[10px] font-mono text-slate-400">
+            <div class="flex flex-wrap items-center gap-3">
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-emerald-400 inline-block"></span> Partenza / Custom</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-amber-400 inline-block"></span> Destinazione</span>
+              <span class="flex items-center gap-1"><span class="w-2 h-2 rounded-full bg-cyan-400 inline-block"></span> Alternato</span>
+            </div>
+            <span id="map-footer-info" class="text-slate-300">Clicca un aeroporto per Dispatch o Deadhead</span>
+          </div>
+        </div>
+
       </section>
 
       <!-- RIGHT COLUMN: POST-FLIGHT DEBRIEFING & CAREER (5 COLS) -->
